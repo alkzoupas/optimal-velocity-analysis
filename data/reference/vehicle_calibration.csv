@@ -1,0 +1,7 @@
+param,value,unit,source
+accel_low_mps2,5.75,m/s2,IMU +z p95 pooled mount-gated (low-speed traction)
+accel_power_mps3,83.3,m2/s3,full-throttle GPS a*v p60 pooled
+accel_knee_mps,14.5,m/s,accel_power / accel_low
+brake_mps2,6.88,m/s2,IMU -z p95 pooled mount-gated
+lateral_mps2,10.97,m/s2,IMU |y| p99 pooled mount-gated (peak)
+max_speed_kph,165.6,kph,max valid-lap v_max

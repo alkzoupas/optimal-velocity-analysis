@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Optimal Velocity — Physics-Based Track Coach (Sonoma PoC)</title>
+  <link rel="stylesheet" href="style.css?v=8" />
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>Optimal Velocity — Sonoma Raceway Coach</h1>
+      <span id="refBadge" class="ref-badge" hidden tabindex="0"
+        title="This session's reference was calibrated on a different car (the bundled demo's), not yours — treat carry-more-speed / slow-earlier calls as directional hints, not absolute truth.">
+        generic reference — calls are relative, not absolute
+      </span>
+    </div>
+    <div class="controls">
+      <button id="uploadBtn" class="info-btn" type="button">⬆ Analyze your session</button>
+      <button id="infoBtn" class="info-btn" type="button">ⓘ How this works</button>
+      <label for="lap" class="lbl">Lap
+        <span class="info" tabindex="0" data-tip="Pick which recorded lap to watch. The video and every overlay switch to that lap.">i</span>
+      </label>
+      <select id="lap"></select>
+      <span id="lapTime" class="muted"></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="video-col">
+      <div class="video-wrap">
+        <video id="video" controls preload="auto" playsinline></video>
+        <canvas id="bigMap" width="960" height="540" role="img"
+          aria-label="Track map showing the car's current position during map-mode playback" hidden>
+          Track map showing the car's current position during lap playback.
+        </canvas>
+        <div class="hud">
+          <div class="hud-corner" id="hudCorner">—</div>
+          <div class="hud-right">
+            <div class="hud-speed"><span id="hudSpeed">0</span><small>km/h</small></div>
+            <div class="hud-ref">ref <span id="hudRef">0</span></div>
+            <div class="hud-ref hud-car" id="hudCarRow" hidden>car <span id="hudCar">0</span></div>
+            <div class="hud-time" id="hudTime">—</div>
+            <div class="hud-time hud-time-car" id="hudTimeCar" hidden>—</div>
+          </div>
+        </div>
+        <div class="hud-coach" id="hudCoach" hidden></div>
+      </div>
+
+      <div id="vctrl" class="vctrl" hidden>
+        <button id="vPlay" type="button" title="Play / pause the lap on the track map">▶</button>
+        <input id="vSeek" type="range" min="0" max="100" step="0.1" value="0"
+          aria-label="Seek through map-mode lap playback" aria-describedby="vTime" />
+        <span id="vTime" class="muted">0:00 / 0:00</span>
+        <span class="muted vctrl-note">no video for this lap — playing on the track map</span>
+      </div>
+
+      <div class="gauges">
+        <div class="gauge">
+          <div class="gauge-label">Speed vs reference
+            <span class="info" tabindex="0" data-tip="How your speed compares to the computed ideal at this exact spot. Green = you are below ideal (room to carry more speed); amber = above ideal (you will likely need to brake or slow a touch earlier). The number is the gap in metres per second.">i</span>
+          </div>
+          <div class="delta-bar"><div class="delta-zero"></div><div id="deltaFill" class="delta-fill"></div></div>
+          <div class="gauge-val"><span id="deltaVal">0.0</span> m/s</div>
+        </div>
+        <div class="gauge">
+          <div class="gauge-label">Throttle
+            <span class="info" tabindex="0" data-tip="How far the accelerator is pressed (0–100%), read live from the car's OBD-II port. Blank if this lap had no OBD data.">i</span>
+          </div>
+          <div class="bar"><div id="thrFill" class="bar-fill thr"></div></div>
+          <div class="gauge-val"><span id="thrVal">–</span></div>
+        </div>
+        <div class="gauge">
+          <div class="gauge-label">RPM
+            <span class="info" tabindex="0" data-tip="Engine revolutions per minute, from the car's OBD-II port. Blank if this lap had no OBD data.">i</span>
+          </div>
+          <div class="bar"><div id="rpmFill" class="bar-fill rpm"></div></div>
+          <div class="gauge-val"><span id="rpmVal">–</span></div>
+        </div>
+      </div>
+
+      <div class="panel feed-panel">
+        <h2>Coaching feed <span class="muted">(click a line to replay that corner)</span>
+          <span class="info" tabindex="0" data-tip="One summary line per corner section, appearing the moment the car finishes it. Colour shows the call: green = carry more speed, amber = slow/brake earlier, grey = on target. Click a line to jump the video to that corner; hover for what it means.">i</span>
+        </h2>
+        <ul id="feed"></ul>
+      </div>
+
+      <div class="panel pipe-panel">
+        <h2>Streaming pipeline
+          <span class="info" tabindex="0" data-tip="The steps the system runs on every incoming data point, live. The highlighted box is the one currently 'deciding'. This is the same logic that will run on a live feed in the car.">i</span>
+        </h2>
+        <div class="pipeline" id="pipeline">
+          <div class="stage" data-stage="sample" title="Each incoming data point: GPS position and speed (about once per second) merged with the car's OBD data (throttle, RPM).">
+            <div class="stage-name">Sample<br><small>GPS + OBD</small></div><div class="stage-val" id="pSample">—</div></div>
+          <div class="stage" data-stage="project" title="We work out where on the track this point is — the distance travelled around the lap (s, in metres) and the nearest named corner.">
+            <div class="stage-name">Projection<br><small>onto reference</small></div><div class="stage-val" id="pProject">—</div></div>
+          <div class="stage" data-stage="ref" title="The ideal speed we precomputed for that exact spot on the track (the reference lap).">
+            <div class="stage-name">Reference<br><small>optimal speed</small></div><div class="stage-val" id="pRef">—</div></div>
+          <div class="stage" data-stage="conf" title="Is this reading trustworthy? Noisy GPS, big position jumps, or being near the start/finish line lower the confidence so we don't give bad advice.">
+            <div class="stage-name">Confidence<br><small>gate</small></div><div class="stage-val" id="pConf">—</div></div>
+          <div class="stage" data-stage="zone" title="Which corner phase the car is in right now: entry (braking), mid-corner (apex), or exit (back on power).">
+            <div class="stage-name">Zone engine</div><div class="stage-val" id="pZone">—</div></div>
+          <div class="stage" data-stage="cue" title="The live hint for this moment: carry more speed, slow earlier, or on target.">
+            <div class="stage-name">Cue</div><div class="stage-val" id="pCue">—</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="side-col">
+      <div class="panel review-panel">
+        <h2>Corner review <span class="muted">(click to watch with overlay)</span>
+          <span class="info" tabindex="0" data-tip="The actionable corners on this lap, worst first. Click one to play just that corner with the coaching overlaid on the video — it pins the call and stops at the corner exit. The same clips can be exported as standalone files with the export-corner-clips command.">i</span>
+        </h2>
+        <ul id="corners" class="corner-list"></ul>
+      </div>
+
+      <div class="panel map-panel">
+        <h2>Track position
+          <span class="info" tabindex="0" data-tip="Bird's-eye view of the lap. Grey line = the reference path; white dot = the car; the coloured segment is the corner zone the car is in right now (blue entry, amber mid-corner, green exit).">i</span>
+        </h2>
+        <canvas id="map" width="460" height="360" role="img"
+          aria-label="Track position map showing the reference path, current corner zone, car trail, and car position">
+          Track position map showing the reference path, current corner zone, car trail, and car position.
+        </canvas>
+      </div>
+
+      <div class="panel gg-panel">
+        <h2>G-forces <span class="muted">(phone IMU, 25 Hz)</span>
+          <span class="info" tabindex="0" data-tip="The grip the car is actually using, from the phone's motion sensor. Right/left = cornering (lateral) g; up = acceleration, down = braking (longitudinal) g. The ring is roughly the tyre's grip limit — a point near the ring means near maximum grip; the trail is the last few seconds.">i</span>
+        </h2>
+        <canvas id="gg" width="320" height="320" role="img" aria-describedby="ggReadout"
+          aria-label="G-force chart with lateral load horizontally and acceleration or braking vertically">
+          G-force chart. The current lateral and longitudinal values are shown below.
+        </canvas>
+        <div id="ggReadout" class="gg-readout"><span id="ggLat">0.00</span> g lat · <span id="ggLon">0.00</span> g long</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
+      <button class="modal-close" data-close type="button" aria-label="Close">×</button>
+      <h2 id="modalTitle">What am I looking at?</h2>
+
+      <p>This is a prototype <strong>driving coach</strong> for Sonoma Raceway. The idea is simple:</p>
+      <ol>
+        <li>First we computed an <strong>ideal speed for every point on the track</strong> — a
+          "reference lap" — from the track's shape and the car's grip, braking, and acceleration limits.</li>
+        <li>Then we take a <strong>real lap</strong> the driver actually drove (recorded with a phone's
+          GPS/motion sensors and the car's OBD-II port) and <strong>compare it to that ideal</strong>,
+          point by point.</li>
+        <li>The result is per-corner advice: where you could <em>carry more speed</em> and where you
+          should <em>slow or brake earlier</em>.</li>
+      </ol>
+
+      <p>The <strong>video is the driver's actual lap</strong> from a dash camera. Everything overlaid on
+        this page is locked to the video's clock, so as the lap plays you see exactly what the coach was
+        "thinking" at each moment. Laps without footage play on the <strong>track map</strong> instead,
+        with the same overlays and clock.</p>
+
+      <p>This page is also a <strong>testing ground</strong>: use <em>⬆ Analyze your session</em> (top
+        right) to run your own Sonoma Raceway TrackAttack export — with or without video — through the
+        same pipeline, locally on your machine.</p>
+
+      <h3>The panels</h3>
+      <ul>
+        <li><strong>Speed vs reference</strong> — the green/amber bar. Green means you were slower than
+          ideal here (room to go faster); amber means faster than ideal (you'll usually pay for it in the
+          corner). The number is the gap in metres per second.</li>
+        <li><strong>"vs ref" clock</strong> (top-right of the video) — your running time gain/loss versus
+          the reference so far this lap, in seconds. Green = ahead, red = behind. Each coaching-feed line
+          also shows the seconds gained or lost through that corner. (Approximate — phone GPS is ~1 reading
+          per second — so read it as a ranking, not exact tenths.)</li>
+        <li><strong>Throttle &amp; RPM</strong> — straight from the car's OBD-II port. They're blank on laps
+          where the OBD wasn't recording.</li>
+        <li><strong>Coaching feed</strong> — one line per corner section, appearing the instant the car
+          exits it. Green = carry more speed, amber = slow earlier, grey = on target.</li>
+        <li><strong>Track position</strong> — a map of the lap with the car's position and the corner zone
+          it's currently in.</li>
+        <li><strong>G-forces</strong> — the grip the car is using, from the phone's motion sensor: left/right
+          is cornering load, up/down is acceleration/braking. The ring is roughly the tyre limit; a dot near
+          it means near-maximum grip.</li>
+        <li><strong>Streaming pipeline</strong> — the live "plumbing": for each data point we locate the car
+          on the track, look up the ideal speed there, check the reading is trustworthy, decide which corner
+          phase it's in, and emit a cue. This is the same logic that will run on a live in-car feed.</li>
+      </ul>
+
+      <h3>The three coaching calls</h3>
+      <ul>
+        <li><span class="chip carry">carry more speed</span> you were below the ideal speed — there was time to be found.</li>
+        <li><span class="chip slow">slow earlier</span> you were above the ideal — braking/slowing a bit sooner usually makes the whole corner better.</li>
+        <li><span class="chip on">on target</span> your speed matched the ideal — nothing to change.</li>
+      </ul>
+
+      <h3>Honest caveats</h3>
+      <p class="muted">The reference is an estimate, not gospel — the car limits are calibrated from sensor
+        data, and phone GPS is only ~1 reading per second. The advice is meant to surface <em>patterns that
+        repeat across laps</em>, not to nitpick a single data point. Treat it as a second opinion, not a
+        verdict.</p>
+    </div>
+  </div>
+
+  <div id="uploadModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="uploadTitle" tabindex="-1">
+      <button class="modal-close" data-close type="button" aria-label="Close">×</button>
+      <h2 id="uploadTitle">Analyze your own Sonoma session</h2>
+      <p>Upload a <strong>TrackAttack session export</strong> (<code>.json</code>, or a
+        <code>.csv</code> with time / latitude / longitude / speed columns) recorded at
+        <strong>Sonoma Raceway</strong>. Laps are compared against the bundled reference and the
+        dashboard reloads with your session.</p>
+      <form id="uploadForm">
+        <label class="up-row">Session export (required)
+          <input id="upSession" type="file" accept=".json,.csv" required />
+        </label>
+        <label class="up-row">Video of the session (optional)
+          <input id="upVideo" type="file" accept="video/*,.mov,.mp4,.m4v" />
+        </label>
+        <label class="up-row">Video sync offset, seconds (optional)
+          <input id="upOffset" type="number" step="0.1" placeholder="seconds of video elapsed when telemetry starts" />
+        </label>
+        <label class="up-row">CSV speed column unit
+          <select id="upSpeedUnit">
+            <option value="auto" selected>Auto-detect</option>
+            <option value="mps">m/s</option>
+            <option value="kph">km/h</option>
+            <option value="mph">mph</option>
+          </select>
+        </label>
+        <p class="muted up-note">Only used for a CSV upload whose speed column header doesn't already
+          name a unit — auto-detect can refuse an unlabeled column it can't disambiguate; pick the
+          unit here if that happens.</p>
+        <p class="muted up-note">No video? Laps play on the track map instead. Video clipping needs
+          <code>ffmpeg</code> on your machine and can take a few minutes. Your files never leave your
+          computer — everything runs in this local server.</p>
+        <button id="uploadSubmit" class="info-btn" type="submit">Analyze</button>
+        <span id="uploadStatus" class="muted" role="status" aria-live="polite"></span>
+      </form>
+      <p class="muted up-note">Uploads are stored under the ignored
+        <code>demo/.runtime/</code> directory. Stop the server and delete that
+        directory to return to the bundled demo.</p>
+    </div>
+  </div>
+
+  <script src="app.js?v=8"></script>
+</body>
+</html>

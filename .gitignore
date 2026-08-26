@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.DS_Store
+uploads/
+/demo/.runtime/
+.claude/settings.local.json
+
+# graft (local code-search tool config) — not a project dependency, never
+# committed; safe to delete entirely if you're not using graft.
+/graft/
+/.mcp.json
+/.ignore
+/AGENTS.md
+/.claude/settings.json
+/.claude/helpers/
+/.claude/skills/
+/.claude/launch.json

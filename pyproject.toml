@@ -1,0 +1,19 @@
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = ["graft"]
+
+[tool.ruff.lint]
+# Start with the correctness-oriented rules that can gate the whole existing
+# repository without a formatting-only rewrite. This catches syntax errors,
+# invalid control flow, and undefined names; the set can grow incrementally.
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["optvel/geometry.py", "optvel/csvimport.py"]
+check_untyped_defs = true
+follow_imports = "skip"
+warn_redundant_casts = true
+warn_unused_ignores = true
+show_error_codes = true

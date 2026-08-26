@@ -1,0 +1,13 @@
+label,s_m,dx_px,dy_px,notes
+1,230,18,-28,sweeping uphill left (gentle; below curvature-detection threshold)
+2,445,28,36,right; first detected corner (corner_01 apex ~445)
+3,785,10,42,T3/T3a downhill-left then right complex (corner_02 apex ~785)
+4,985,-44,18,tight right (corner_03 apex ~985)
+5,1250,-16,-36,light high-speed sweep before the Carousel (undetected; in gap)
+6,1545,34,20,Carousel heavy left (corner_04 apex ~1545)
+7,2150,-44,-14,right hairpin after the Carousel (corner_05 apex ~2150)
+8,2450,-8,-46,esses (undetected; in gap)
+8a,2635,0,-48,esses right (corner_06 apex ~2635)
+9,2900,-6,-38,sweeping left (undetected; in gap)
+10,3250,30,-34,quick right (undetected; in gap)
+11,3575,-70,20,Calamity Corner; final right hairpin (corner_07 apex ~3570)

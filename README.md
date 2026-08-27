@@ -7,7 +7,10 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![test](https://github.com/alkzoupas/optimal-velocity-analysis/actions/workflows/test.yml/badge.svg)](https://github.com/alkzoupas/optimal-velocity-analysis/actions/workflows/test.yml)
 
-![Dashboard: live coaching banner, corner review, and track position for a Sonoma Raceway lap](img/dashboard.png)
+[![Animated demo: onboard footage, corner coaching, and track-position playback](media/optimal-velocity-preview.gif)](media/optimal-velocity-demo.mp4)
+
+<sub>37-second project overview using a real Sonoma lap. Coaching and time-loss
+figures are reference-relative estimates.</sub>
 
 Bring a lap you actually drove at **Sonoma Raceway**, and this tool tells you —
 corner by corner — where you left time on the table: *carry more speed through

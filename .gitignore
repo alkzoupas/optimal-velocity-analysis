@@ -3,6 +3,7 @@ __pycache__/
 .DS_Store
 uploads/
 /demo/.runtime/
+/media/.promo-frames/
 .claude/settings.local.json
 
 # graft (local code-search tool config) — not a project dependency, never

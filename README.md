@@ -69,7 +69,7 @@ off, since a LAN client can't satisfy it anyway.
 Click **⬆ Analyze your session** in the dashboard header and upload:
 
 1. **A session export** (required) — either of:
-   - a **TrackAttack session JSON export** (best: includes lap annotations,
+   - a **[TrackAttack](https://www.trackattack.app/) session JSON export** (best: includes lap annotations,
      OBD channels, and phone IMU for the g-force panel), or
    - a **CSV** with at least time, latitude, longitude, and speed columns
      (headers are matched tolerantly — `Time`, `UTC`, `lat`/`Latitude`,
